@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stock Graph Slider Game</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 16px 12px 40px;
+    }
+
+    .card {
+      position: relative;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 16px;
+      padding: 18px;
+      width: 100%;
+      max-width: 780px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45);
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    h1 {
+      font-size: 1.25rem;
+      color: #f1f5f9;
+    }
+
+    .price-badge {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #0d9488;
+      background: #0f172a;
+      border: 1px solid #334155;
+      padding: 6px 14px;
+      border-radius: 999px;
+    }
+
+    .event-banner {
+      min-height: 36px;
+      margin-bottom: 12px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 12px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      background: #0f172a;
+      border: 1px solid #334155;
+      color: #94a3b8;
+      text-align: center;
+    }
+
+    .event-banner.power {
+      background: rgba(13, 148, 136, 0.2);
+      border-color: #14b8a6;
+      color: #5eead4;
+    }
+
+    .event-banner.obstacle {
+      background: rgba(220, 38, 38, 0.2);
+      border-color: #ef4444;
+      color: #fca5a5;
+    }
+
+    .chart-wrapper {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 12px 14px 10px;
+      margin-bottom: 16px;
+      box-shadow: inset 0 0 0 1px #e2e8f0;
+    }
+
+    .chart-wrapper.flash-green {
+      box-shadow: 0 0 0 3px #14b8a6;
+    }
+
+    .chart-wrapper.flash-red {
+      box-shadow: 0 0 0 3px #ef4444;
+    }
+
+    .chart-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      color: #0f172a;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .chart-title span.sub {
+      font-weight: 400;
+      color: #64748b;
+      font-size: 0.78rem;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 220px;
+    }
+
+    .stage {
+      position: relative;
+      height: 145px;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 16px;
+      overflow: hidden;
+    }
+
+    .target {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      z-index: 1;
+    }
+
+    .target img {
+      width: 68px;
+      height: 68px;
+      object-fit: cover;
+      border-radius: 12px;
+      border: 2px solid #475569;
+      background: #1e293b;
+    }
+
+    .target.left img { border-color: #ef4444; }
+    .target.right img { border-color: #0d9488; }
+
+    .target span {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      text-align: center;
+    }
+
+    .player {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .player img {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 50%;
+      border: 3px solid #38bdf8;
+      box-shadow: 0 0 16px rgba(56, 189, 248, 0.5);
+      background: #1e293b;
+    }
+
+    .player span {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #38bdf8;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+      accent-color: #0d9488;
+      height: 10px;
+    }
+
+    .bottom-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+
+    .bad { color: #f87171; }
+    .good { color: #2dd4bf; text-align: right; }
+
+    button {
+      background: #334155;
+      color: #f8fafc;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .story-section {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid #334155;
+      color: #cbd5e1;
+      line-height: 1.65;
+      font-size: 0.92rem;
+    }
+
+    .story-section h2 {
+      color: #f8fafc;
+      font-size: 1.05rem;
+      margin-top: 16px;
+      margin-bottom: 6px;
+    }
+
+    .story-section p {
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <h1>Company Stock Graph Game</h1>
+      <div class="price-badge" id="priceBadge">$1,200.00</div>
+    </div>
+
+    <div class="event-banner" id="eventBanner">
+      Market running normally... Watch out for Powers &amp; Obstacles!
+    </div>
+
+    <div class="chart-wrapper" id="chartWrapper">
+      <div class="chart-title">
+        <span>Closing Price</span>
+        <span class="sub">Live from starting point ($1,200)</span>
+      </div>
+      <canvas id="stockCanvas" width="700" height="220"></canvas>
+    </div>
+
+    <div class="stage">
+      <div class="target left">
+        <img src="ali.jpg" alt="ai chips eater" />
+        <span>ai chips eater</span>
+      </div>
+
+      <div class="player" id="player">
+        <img src="Jensen.jpg" alt="bali ka bakra" />
+        <span>bali ka bakra</span>
+      </div>
+
+      <div class="target right">
+        <img src="hua.jpg" alt="loyal banda" />
+        <span>loyal banda</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <input type="range" id="slider" min="0" max="100" value="50" />
+      <div class="bottom-row">
+        <span class="bad">&larr; Near ai chips eater</span>
+        <button id="resetBtn" type="button">Reset Graph</button>
+        <span class="good">Near loyal banda &rarr;</span>
+      </div>
+    </div>
+
+    <div class="story-section">
+      <p>The controversy surrounding Jensen Huang, Lori Huang, and Alice Huang erupted in late 2026 when reports of extramarital affairs—and potential national security questions—shook Nvidia and U.S. lawmakers. Despite sharing the same last name, Jensen and Alice are not related.</p>
+
+      <h2>Lori Huang: A Four-Decade Marriage</h2>
+      <p>Lori Huang (née Mills) has been Jensen Huang’s wife for more than four decades. The two met as electrical engineering students at Oregon State University in the early 1980s and married in 1985. Alongside raising their two children, Spencer and Madison, Lori has been a longtime partner in his public life and philanthropy, including co-founding the Jen-Hsun and Lori Huang Foundation. In a November 8, 2026 message to employees, Jensen acknowledged being unfaithful to Lori and apologized to his family and colleagues.</p>
+
+      <h2>Alice Huang and the Megaspeed Scrutiny</h2>
+      <p>Alice Huang (also identified in reporting as Huang Le) is a Hong Kong-based businesswoman formerly linked to Singapore AI data-center firm Megaspeed. Beginning in late October 2026, The New York Times and other outlets reported U.S. officials’ concerns that she was suspected of links to Chinese intelligence and that Huang may have been targeted in a foreign influence effort—claims both Beijing and those tied to the company have denied. Subsequent reporting also scrutinized AI chip sales, export-control filings, and whether Megaspeed’s ties to Nvidia hardware raised trade-law questions.</p>
+
+      <h2>Expanding Disclosures and Congressional Testimony</h2>
+      <p>What began as a personal betrayal quickly turned into a governance and geopolitical crisis. In November 2026, reporting also surfaced about a workplace relationship involving Nvidia vice president Kimberly Powell, prompting internal reviews and additional disclosures about undisclosed relationships. Jensen testified and answered questions before congressional panels in December 2026, acknowledging affairs—including encounters with Alice Huang between 2023 and 2026 and a code-of-conduct violation involving a senior employee—while maintaining he did not compromise national security.</p>
+
+      <h2>Boardroom Whiplash at Nvidia</h2>
+      <p>The fallout triggered dramatic leadership swings. Nvidia’s board accepted Jensen’s resignation as CEO, president, and director on November 11, 2026 (announced November 12), briefly naming CFO Colette Kress interim CEO amid a sharp market sell-off and an independent probe. Eleven days later, on November 23, the board voted unanimously to reinstate him to all three roles following internal briefings indicating no national security laws were broken, retention warnings, and political pressure.</p>
+    </div>
+  </div>
+
+  <script>
+    window.addEventListener("DOMContentLoaded", function () {
+      const slider = document.getElementById("slider");
+      const player = document.getElementById("player");
+      const priceBadge = document.getElementById("priceBadge");
+      const eventBanner = document.getElementById("eventBanner");
+      const chartWrapper = document.getElementById("chartWrapper");
+      const resetBtn = document.getElementById("resetBtn");
+      const canvas = document.getElementById("stockCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const START_PRICE = 1200;
+      const MIN_PRICE = 800;
+      const MAX_PRICE = 2200;
+      const MAX_POINTS = 140;
+
+      const RANDOM_EVENTS = [
+        { type: "power", label: "⚡ POWER: DLSS 5 Launch!", effect: 160, tag: "DLSS 5" },
+        { type: "power", label: "🚀 POWER: Frame Gen Boost!", effect: 130, tag: "Frame Gen" },
+        { type: "obstacle", label: "⚠️ OBSTACLE: Donald Tax Hit!", effect: -170, tag: "Donald Tax" },
+        { type: "obstacle", label: "🚨 OBSTACLE: Chips Chor Attack!", effect: -140, tag: "Chips Chor" }
+      ];
+
+      let prices = [START_PRICE];
+      let markers = [];
+      let currentPrice = START_PRICE;
+      let eventCooldown = 0;
+
+      function getCanvasSize() {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          width: rect.width > 0 ? rect.width : 340,
+          height: rect.height > 0 ? rect.height : 220
+        };
+      }
+
+      function resizeCanvas() {
+        const size = getCanvasSize();
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(size.width * dpr);
+        canvas.height = Math.round(size.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawChart();
+      }
+
+      function updatePlayerPosition() {
+        const value = Number(slider.value);
+        const minPos = 15;
+        const maxPos = 85;
+        const posPercent = minPos + (value / 100) * (maxPos - minPos);
+        player.style.left = posPercent + "%";
+      }
+
+      function triggerRandomEvent() {
+        const evt = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
+        currentPrice = Math.max(MIN_PRICE, Math.min(MAX_PRICE, currentPrice + evt.effect));
+
+        eventBanner.className = "event-banner " + evt.type;
+        const sign = evt.effect > 0 ? "+" + evt.effect : String(evt.effect);
+        eventBanner.textContent = evt.label + " (" + sign + "$)";
+
+        chartWrapper.classList.remove("flash-green", "flash-red");
+        setTimeout(function () {
+          chartWrapper.classList.add(evt.type === "power" ? "flash-green" : "flash-red");
+        }, 10);
+        setTimeout(function () {
+          chartWrapper.classList.remove("flash-green", "flash-red");
+        }, 700);
+
+        markers.push({
+          idx: prices.length,
+          type: evt.type,
+          tag: evt.tag
+        });
+
+        eventCooldown = 18;
+      }
+
+      function stepSimulation() {
+        const value = Number(slider.value);
+        const bias = (value - 50) / 50;
+        const jitter = (Math.random() - 0.5) * 14;
+        const delta = bias * 16 + jitter;
+
+        currentPrice = Math.max(MIN_PRICE, Math.min(MAX_PRICE, currentPrice + delta));
+
+        if (eventCooldown > 0) {
+          eventCooldown--;
+        } else if (Math.random() < 0.065) {
+          triggerRandomEvent();
+        } else {
+          eventBanner.className = "event-banner";
+          eventBanner.textContent = "Market running normally... Watch out for Powers & Obstacles!";
+        }
+
+        prices.push(currentPrice);
+
+        if (prices.length > MAX_POINTS) {
+          prices.shift();
+          markers = markers
+            .map(function (m) { return { idx: m.idx - 1, type: m.type, tag: m.tag }; })
+            .filter(function (m) { return m.idx >= 0; });
+        }
+
+        priceBadge.textContent = "$" + currentPrice.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+        priceBadge.style.color = currentPrice < START_PRICE ? "#ef4444" : "#0d9488";
+
+        drawChart();
+      }
+
+      function drawChart() {
+        const size = getCanvasSize();
+        const width = size.width;
+        const height = size.height;
+        const padLeft = 52;
+        const padRight = 12;
+        const padTop = 18;
+        const padBottom = 26;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+
+        ctx.clearRect(0, 0, width, height);
+
+        const ticks = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200];
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i < ticks.length; i++) {
+          const tick = ticks[i];
+          const y = padTop + ((MAX_PRICE - tick) / (MAX_PRICE - MIN_PRICE)) * plotH;
+          ctx.strokeStyle = tick === START_PRICE ? "#cbd5e1" : "#f1f5f9";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padLeft, y);
+          ctx.lineTo(width - padRight, y);
+          ctx.stroke();
+
+          ctx.fillStyle = "#64748b";
+          ctx.fillText("$" + tick.toLocaleString(), padLeft - 6, y);
+        }
+
+        const vSteps = 6;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        for (let i = 0; i <= vSteps; i++) {
+          const x = padLeft + (i / vSteps) * plotW;
+          ctx.strokeStyle = "#f1f5f9";
+          ctx.beginPath();
+          ctx.moveTo(x, padTop);
+          ctx.lineTo(x, height - padBottom);
+          ctx.stroke();
+
+          ctx.fillStyle = "#64748b";
+          ctx.fillText(i === 0 ? "Start" : "T+" + i, x, height - padBottom + 6);
+        }
+
+        if (prices.length > 0) {
+          ctx.beginPath();
+          ctx.lineWidth = 2.2;
+          ctx.lineJoin = "round";
+          ctx.lineCap = "round";
+          ctx.strokeStyle = currentPrice < START_PRICE ? "#dc2626" : "#0f766e";
+
+          for (let i = 0; i < prices.length; i++) {
+            const x = padLeft + (i / (MAX_POINTS - 1)) * plotW;
+            const y = padTop + ((MAX_PRICE - prices[i]) / (MAX_PRICE - MIN_PRICE)) * plotH;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+
+          for (let i = 0; i < markers.length; i++) {
+            const m = markers[i];
+            if (m.idx < 0 || m.idx >= prices.length) continue;
+            const x = padLeft + (m.idx / (MAX_POINTS - 1)) * plotW;
+            const y = padTop + ((MAX_PRICE - prices[m.idx]) / (MAX_PRICE - MIN_PRICE)) * plotH;
+
+            ctx.fillStyle = m.type === "power" ? "#0d9488" : "#dc2626";
+            ctx.beginPath();
+            ctx.arc(x, y, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.font = "bold 9px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = m.type === "power" ? "bottom" : "top";
+            ctx.fillText(m.tag, x, m.type === "power" ? y - 6 : y + 6);
+          }
+
+          const startX = padLeft;
+          const startY = padTop + ((MAX_PRICE - prices[0]) / (MAX_PRICE - MIN_PRICE)) * plotH;
+          ctx.fillStyle = "#475569";
+          ctx.beginPath();
+          ctx.arc(startX, startY, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          const lastIdx = prices.length - 1;
+          const lastX = padLeft + (lastIdx / (MAX_POINTS - 1)) * plotW;
+          const lastY = padTop + ((MAX_PRICE - prices[lastIdx]) / (MAX_PRICE - MIN_PRICE)) * plotH;
+          ctx.fillStyle = currentPrice < START_PRICE ? "#dc2626" : "#0f766e";
+          ctx.beginPath();
+          ctx.arc(lastX, lastY, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function resetGame() {
+        slider.value = 50;
+        currentPrice = START_PRICE;
+        prices = [START_PRICE];
+        markers = [];
+        eventCooldown = 0;
+        eventBanner.className = "event-banner";
+        eventBanner.textContent = "Market running normally... Watch out for Powers & Obstacles!";
+        updatePlayerPosition();
+        priceBadge.textContent = "$1,200.00";
+        priceBadge.style.color = "#0d9488";
+        drawChart();
+      }
+
+      slider.addEventListener("input", updatePlayerPosition);
+      resetBtn.addEventListener("click", resetGame);
+      window.addEventListener("resize", resizeCanvas);
+
+      updatePlayerPosition();
+      resizeCanvas();
+      setInterval(stepSimulation, 180);
+    });
+  </script>
+</body>
+</html>
