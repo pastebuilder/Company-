@@ -1,9 +1,9 @@
-<!DOCTYPE html>
+ <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Stock Graph Slider Game</title>
+  <title>Company Stock Graph Game</title>
   <style>
     * {
       box-sizing: border-box;
@@ -23,7 +23,6 @@
     }
 
     .card {
-      position: relative;
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 16px;
@@ -217,6 +216,13 @@
       gap: 8px;
       font-size: 0.78rem;
       color: #94a3b8;
+      flex-wrap: wrap;
+    }
+
+    .button-group {
+      display: flex;
+      gap: 8px;
+      align-items: center;
     }
 
     .bad { color: #f87171; }
@@ -232,6 +238,15 @@
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
+    }
+
+    button:hover {
+      background: #475569;
+    }
+
+    button.paused {
+      background: #0d9488;
+      color: #0f172a;
     }
 
     .story-section {
@@ -263,7 +278,7 @@
     </div>
 
     <div class="event-banner" id="eventBanner">
-      Market running normally... Watch out for Powers &amp; Obstacles!
+      Market running normally. Watch out for powers and obstacles.
     </div>
 
     <div class="chart-wrapper" id="chartWrapper">
@@ -295,7 +310,10 @@
       <input type="range" id="slider" min="0" max="100" value="50" />
       <div class="bottom-row">
         <span class="bad">&larr; Near ai chips eater</span>
-        <button id="resetBtn" type="button">Reset Graph</button>
+        <div class="button-group">
+          <button id="toggleBtn" type="button">Pause</button>
+          <button id="resetBtn" type="button">Reset Graph</button>
+        </div>
         <span class="good">Near loyal banda &rarr;</span>
       </div>
     </div>
@@ -318,12 +336,13 @@
   </div>
 
   <script>
-    window.addEventListener("DOMContentLoaded", function () {
+    window.addEventListener("DOMContentLoaded", () => {
       const slider = document.getElementById("slider");
       const player = document.getElementById("player");
       const priceBadge = document.getElementById("priceBadge");
       const eventBanner = document.getElementById("eventBanner");
       const chartWrapper = document.getElementById("chartWrapper");
+      const toggleBtn = document.getElementById("toggleBtn");
       const resetBtn = document.getElementById("resetBtn");
       const canvas = document.getElementById("stockCanvas");
       const ctx = canvas.getContext("2d");
@@ -332,84 +351,99 @@
       const MIN_PRICE = 800;
       const MAX_PRICE = 2200;
       const MAX_POINTS = 140;
+      const DEFAULT_BANNER = "Market running normally. Watch out for powers and obstacles.";
 
-      const RANDOM_EVENTS = [
-        { type: "power", label: "⚡ POWER: DLSS 5 Launch!", effect: 160, tag: "DLSS 5" },
-        { type: "power", label: "🚀 POWER: Frame Gen Boost!", effect: 130, tag: "Frame Gen" },
-        { type: "obstacle", label: "⚠️ OBSTACLE: Donald Tax Hit!", effect: -170, tag: "Donald Tax" },
-        { type: "obstacle", label: "🚨 OBSTACLE: Chips Chor Attack!", effect: -140, tag: "Chips Chor" }
+      // Keep impact values balanced so random spikes do not instantly pin the chart.
+      const marketEvents = [
+        { kind: "power", title: "POWER: DLSS 5 Launch", delta: 160, label: "DLSS 5" },
+        { kind: "power", title: "POWER: Frame Gen Boost", delta: 130, label: "Frame Gen" },
+        { kind: "obstacle", title: "OBSTACLE: Donald Tax Hit", delta: -170, label: "Donald Tax" },
+        { kind: "obstacle", title: "OBSTACLE: Chips Chor Attack", delta: -140, label: "Chips Chor" }
       ];
 
       let prices = [START_PRICE];
       let markers = [];
       let currentPrice = START_PRICE;
       let eventCooldown = 0;
+      let isPaused = false;
+      let flashTimer = null;
+
+      const clampPrice = (value) => Math.max(MIN_PRICE, Math.min(MAX_PRICE, value));
+      const priceToY = (price, padTop, plotH) =>
+        padTop + ((MAX_PRICE - price) / (MAX_PRICE - MIN_PRICE)) * plotH;
 
       function getCanvasSize() {
-        const rect = canvas.getBoundingClientRect();
+        const { width, height } = canvas.getBoundingClientRect();
         return {
-          width: rect.width > 0 ? rect.width : 340,
-          height: rect.height > 0 ? rect.height : 220
+          width: width > 0 ? width : 340,
+          height: height > 0 ? height : 220
         };
       }
 
       function resizeCanvas() {
-        const size = getCanvasSize();
+        const { width, height } = getCanvasSize();
         const dpr = window.devicePixelRatio || 1;
-        canvas.width = Math.round(size.width * dpr);
-        canvas.height = Math.round(size.height * dpr);
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         drawChart();
       }
 
-      function updatePlayerPosition() {
-        const value = Number(slider.value);
-        const minPos = 15;
-        const maxPos = 85;
-        const posPercent = minPos + (value / 100) * (maxPos - minPos);
-        player.style.left = posPercent + "%";
+      function syncSliderPosition() {
+        const pct = Number(slider.value);
+        const left = 15 + (pct / 100) * 70;
+        player.style.left = `${left}%`;
       }
 
-      function triggerRandomEvent() {
-        const evt = RANDOM_EVENTS[Math.floor(Math.random() * RANDOM_EVENTS.length)];
-        currentPrice = Math.max(MIN_PRICE, Math.min(MAX_PRICE, currentPrice + evt.effect));
-
-        eventBanner.className = "event-banner " + evt.type;
-        const sign = evt.effect > 0 ? "+" + evt.effect : String(evt.effect);
-        eventBanner.textContent = evt.label + " (" + sign + "$)";
-
+      function flashChart(kind) {
         chartWrapper.classList.remove("flash-green", "flash-red");
-        setTimeout(function () {
-          chartWrapper.classList.add(evt.type === "power" ? "flash-green" : "flash-red");
-        }, 10);
-        setTimeout(function () {
-          chartWrapper.classList.remove("flash-green", "flash-red");
-        }, 700);
+        clearTimeout(flashTimer);
 
-        markers.push({
-          idx: prices.length,
-          type: evt.type,
-          tag: evt.tag
+        requestAnimationFrame(() => {
+          chartWrapper.classList.add(kind === "power" ? "flash-green" : "flash-red");
         });
 
+        flashTimer = setTimeout(() => {
+          chartWrapper.classList.remove("flash-green", "flash-red");
+        }, 700);
+      }
+
+      function triggerMarketEvent() {
+        const evt = marketEvents[Math.floor(Math.random() * marketEvents.length)];
+        currentPrice = clampPrice(currentPrice + evt.delta);
+
+        const sign = evt.delta > 0 ? `+${evt.delta}` : `${evt.delta}`;
+        eventBanner.className = `event-banner ${evt.kind}`;
+        eventBanner.textContent = `${evt.title} (${sign}$)`;
+
+        flashChart(evt.kind);
+        markers.push({ index: prices.length, kind: evt.kind, label: evt.label });
         eventCooldown = 18;
       }
 
-      function stepSimulation() {
-        const value = Number(slider.value);
-        const bias = (value - 50) / 50;
-        const jitter = (Math.random() - 0.5) * 14;
-        const delta = bias * 16 + jitter;
+      function updatePriceBadge() {
+        const formatted = currentPrice.toLocaleString("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+        priceBadge.textContent = `$${formatted}`;
+        priceBadge.style.color = currentPrice < START_PRICE ? "#ef4444" : "#0d9488";
+      }
 
-        currentPrice = Math.max(MIN_PRICE, Math.min(MAX_PRICE, currentPrice + delta));
+      function tickMarket() {
+        if (isPaused) return;
+
+        const bias = (Number(slider.value) - 50) / 50;
+        const noise = (Math.random() - 0.5) * 14;
+        currentPrice = clampPrice(currentPrice + bias * 16 + noise);
 
         if (eventCooldown > 0) {
-          eventCooldown--;
+          eventCooldown -= 1;
         } else if (Math.random() < 0.065) {
-          triggerRandomEvent();
+          triggerMarketEvent();
         } else {
           eventBanner.className = "event-banner";
-          eventBanner.textContent = "Market running normally... Watch out for Powers & Obstacles!";
+          eventBanner.textContent = DEFAULT_BANNER;
         }
 
         prices.push(currentPrice);
@@ -417,40 +451,22 @@
         if (prices.length > MAX_POINTS) {
           prices.shift();
           markers = markers
-            .map(function (m) { return { idx: m.idx - 1, type: m.type, tag: m.tag }; })
-            .filter(function (m) { return m.idx >= 0; });
+            .map((m) => ({ ...m, index: m.index - 1 }))
+            .filter((m) => m.index >= 0);
         }
 
-        priceBadge.textContent = "$" + currentPrice.toLocaleString("en-US", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2
-        });
-        priceBadge.style.color = currentPrice < START_PRICE ? "#ef4444" : "#0d9488";
-
+        updatePriceBadge();
         drawChart();
       }
 
-      function drawChart() {
-        const size = getCanvasSize();
-        const width = size.width;
-        const height = size.height;
-        const padLeft = 52;
-        const padRight = 12;
-        const padTop = 18;
-        const padBottom = 26;
-        const plotW = width - padLeft - padRight;
-        const plotH = height - padTop - padBottom;
-
-        ctx.clearRect(0, 0, width, height);
-
-        const ticks = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200];
+      function drawGrid(width, height, padLeft, padRight, padTop, padBottom, plotW, plotH) {
+        const priceTicks = [800, 1000, 1200, 1400, 1600, 1800, 2000, 2200];
         ctx.font = "11px system-ui, sans-serif";
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
 
-        for (let i = 0; i < ticks.length; i++) {
-          const tick = ticks[i];
-          const y = padTop + ((MAX_PRICE - tick) / (MAX_PRICE - MIN_PRICE)) * plotH;
+        for (const tick of priceTicks) {
+          const y = priceToY(tick, padTop, plotH);
           ctx.strokeStyle = tick === START_PRICE ? "#cbd5e1" : "#f1f5f9";
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -459,14 +475,15 @@
           ctx.stroke();
 
           ctx.fillStyle = "#64748b";
-          ctx.fillText("$" + tick.toLocaleString(), padLeft - 6, y);
+          ctx.fillText(`$${tick.toLocaleString()}`, padLeft - 6, y);
         }
 
-        const vSteps = 6;
+        const timeSteps = 6;
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
-        for (let i = 0; i <= vSteps; i++) {
-          const x = padLeft + (i / vSteps) * plotW;
+
+        for (let i = 0; i <= timeSteps; i += 1) {
+          const x = padLeft + (i / timeSteps) * plotW;
           ctx.strokeStyle = "#f1f5f9";
           ctx.beginPath();
           ctx.moveTo(x, padTop);
@@ -474,55 +491,90 @@
           ctx.stroke();
 
           ctx.fillStyle = "#64748b";
-          ctx.fillText(i === 0 ? "Start" : "T+" + i, x, height - padBottom + 6);
+          ctx.fillText(i === 0 ? "Start" : `T+${i}`, x, height - padBottom + 6);
+        }
+      }
+
+      function drawChart() {
+        const { width, height } = getCanvasSize();
+        const padLeft = 52;
+        const padRight = 12;
+        const padTop = 18;
+        const padBottom = 26;
+        const plotW = width - padLeft - padRight;
+        const plotH = height - padTop - padBottom;
+
+        ctx.clearRect(0, 0, width, height);
+        drawGrid(width, height, padLeft, padRight, padTop, padBottom, plotW, plotH);
+
+        if (!prices.length) return;
+
+        const lineColor = currentPrice < START_PRICE ? "#dc2626" : "#0f766e";
+        ctx.beginPath();
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.strokeStyle = lineColor;
+
+        prices.forEach((price, i) => {
+          const x = padLeft + (i / (MAX_POINTS - 1)) * plotW;
+          const y = priceToY(price, padTop, plotH);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        for (const marker of markers) {
+          if (marker.index < 0 || marker.index >= prices.length) continue;
+          const x = padLeft + (marker.index / (MAX_POINTS - 1)) * plotW;
+          const y = priceToY(prices[marker.index], padTop, plotH);
+          const isPower = marker.kind === "power";
+
+          ctx.fillStyle = isPower ? "#0d9488" : "#dc2626";
+          ctx.beginPath();
+          ctx.arc(x, y, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = "bold 9px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = isPower ? "bottom" : "top";
+          ctx.fillText(marker.label, x, isPower ? y - 6 : y + 6);
         }
 
-        if (prices.length > 0) {
-          ctx.beginPath();
-          ctx.lineWidth = 2.2;
-          ctx.lineJoin = "round";
-          ctx.lineCap = "round";
-          ctx.strokeStyle = currentPrice < START_PRICE ? "#dc2626" : "#0f766e";
+        // Starting anchor dot
+        ctx.fillStyle = "#475569";
+        ctx.beginPath();
+        ctx.arc(padLeft, priceToY(prices[0], padTop, plotH), 3.5, 0, Math.PI * 2);
+        ctx.fill();
 
-          for (let i = 0; i < prices.length; i++) {
-            const x = padLeft + (i / (MAX_POINTS - 1)) * plotW;
-            const y = padTop + ((MAX_PRICE - prices[i]) / (MAX_PRICE - MIN_PRICE)) * plotH;
-            if (i === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.stroke();
+        // Latest price dot
+        const lastIndex = prices.length - 1;
+        ctx.fillStyle = lineColor;
+        ctx.beginPath();
+        ctx.arc(
+          padLeft + (lastIndex / (MAX_POINTS - 1)) * plotW,
+          priceToY(prices[lastIndex], padTop, plotH),
+          4.5,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+      }
 
-          for (let i = 0; i < markers.length; i++) {
-            const m = markers[i];
-            if (m.idx < 0 || m.idx >= prices.length) continue;
-            const x = padLeft + (m.idx / (MAX_POINTS - 1)) * plotW;
-            const y = padTop + ((MAX_PRICE - prices[m.idx]) / (MAX_PRICE - MIN_PRICE)) * plotH;
+      function syncToggleButton() {
+        toggleBtn.textContent = isPaused ? "Resume" : "Pause";
+        toggleBtn.classList.toggle("paused", isPaused);
+      }
 
-            ctx.fillStyle = m.type === "power" ? "#0d9488" : "#dc2626";
-            ctx.beginPath();
-            ctx.arc(x, y, 4, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.font = "bold 9px system-ui, sans-serif";
-            ctx.textAlign = "center";
-            ctx.textBaseline = m.type === "power" ? "bottom" : "top";
-            ctx.fillText(m.tag, x, m.type === "power" ? y - 6 : y + 6);
-          }
-
-          const startX = padLeft;
-          const startY = padTop + ((MAX_PRICE - prices[0]) / (MAX_PRICE - MIN_PRICE)) * plotH;
-          ctx.fillStyle = "#475569";
-          ctx.beginPath();
-          ctx.arc(startX, startY, 3.5, 0, Math.PI * 2);
-          ctx.fill();
-
-          const lastIdx = prices.length - 1;
-          const lastX = padLeft + (lastIdx / (MAX_POINTS - 1)) * plotW;
-          const lastY = padTop + ((MAX_PRICE - prices[lastIdx]) / (MAX_PRICE - MIN_PRICE)) * plotH;
-          ctx.fillStyle = currentPrice < START_PRICE ? "#dc2626" : "#0f766e";
-          ctx.beginPath();
-          ctx.arc(lastX, lastY, 4.5, 0, Math.PI * 2);
-          ctx.fill();
+      function togglePause() {
+        isPaused = !isPaused;
+        syncToggleButton();
+        if (isPaused) {
+          eventBanner.className = "event-banner";
+          eventBanner.textContent = "Market paused.";
+        } else {
+          eventBanner.className = "event-banner";
+          eventBanner.textContent = DEFAULT_BANNER;
         }
       }
 
@@ -532,22 +584,27 @@
         prices = [START_PRICE];
         markers = [];
         eventCooldown = 0;
+        isPaused = false;
+        syncToggleButton();
         eventBanner.className = "event-banner";
-        eventBanner.textContent = "Market running normally... Watch out for Powers & Obstacles!";
-        updatePlayerPosition();
-        priceBadge.textContent = "$1,200.00";
-        priceBadge.style.color = "#0d9488";
+        eventBanner.textContent = DEFAULT_BANNER;
+        syncSliderPosition();
+        updatePriceBadge();
         drawChart();
       }
 
-      slider.addEventListener("input", updatePlayerPosition);
+      slider.addEventListener("input", syncSliderPosition);
+      toggleBtn.addEventListener("click", togglePause);
       resetBtn.addEventListener("click", resetGame);
       window.addEventListener("resize", resizeCanvas);
 
-      updatePlayerPosition();
+      syncSliderPosition();
+      syncToggleButton();
       resizeCanvas();
-      setInterval(stepSimulation, 180);
+      setInterval(tickMarket, 180);
     });
   </script>
 </body>
 </html>
+
+        
